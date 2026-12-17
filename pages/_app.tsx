@@ -1,13 +1,11 @@
-//@ts-nocheck
 import React from "react";
 import Head from "next/head";
 import { AppProps } from "next/app";
-import { DefaultTheme, ThemeProvider } from "styled-components";
+import { ThemeProvider } from "styled-components";
 import Switch from "react-switch";
 import { combineTheme, dark, light } from "../styles/themes";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faMoon, faSun } from "@fortawesome/free-solid-svg-icons";
-import withDarkMode from "next-dark-mode";
 import utilStyles from "../styles/utils.module.css";
 import styles from "../styles/app.module.css";
 import { useRouter } from "next/router";
@@ -20,12 +18,32 @@ import { Analytics } from "@vercel/analytics/react"
 const darkIcon = <FontAwesomeIcon height={15} icon={faMoon} />;
 const lightIcon = <FontAwesomeIcon height={15} icon={faSun} />;
 
-function App({ Component, pageProps, darkMode }: AppProps) {
-  const { darkModeActive, defaultMode } = darkMode;
-  const [mounted, setMounted] = React.useState(false);
+const darkQuery = "(prefers-color-scheme: dark)";
+
+function subscribeToTheme(onChange: () => void) {
+  const system = window.matchMedia(darkQuery);
+  system.addEventListener("change", onChange);
+  window.addEventListener("storage", onChange);
+  window.addEventListener("themechange", onChange);
+  return () => {
+    system.removeEventListener("change", onChange);
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener("themechange", onChange);
+  };
+}
+
+function getTheme() {
+  const saved = localStorage.getItem("theme");
+  if (saved === "dark" || saved === "light") return saved;
+  return window.matchMedia(darkQuery).matches ? "dark" : "light";
+}
+
+export default function App({ Component, pageProps }: AppProps) {
+  const mode = React.useSyncExternalStore(subscribeToTheme, getTheme, () => null);
+  const theme = combineTheme(mode === "dark" ? dark : light);
   const router = useRouter();
 
-  const handleRouteChange = (url) => {
+  const handleRouteChange = (url: string) => {
     // @ts-ignore
     window.gtag("config", "[Tracking ID]", {
       page_path: url,
@@ -39,53 +57,20 @@ function App({ Component, pageProps, darkMode }: AppProps) {
     };
   }, [router.events]);
 
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const [theme, setTheme] = React.useState<DefaultTheme>(
-    darkModeActive ? combineTheme(dark) : combineTheme(light),
-  );
-
-  function play() {
-    let audio = document.getElementById("a1") as HTMLAudioElement;
-    audio.play();
-  }
-
-  const toggleTheme = () => {
-    let toDark = theme.title === "light";
-    play();
-    setTheme(toDark ? combineTheme(dark) : combineTheme(light));
-    if (localStorage) {
-      if (toDark && darkModeActive) {
-        localStorage.removeItem("theme");
-        return;
-      }
-      if (!toDark && !darkModeActive) {
-        localStorage.removeItem("theme");
-        return;
-      }
-      localStorage.setItem("theme", toDark ? "dark" : "light");
+  const toggleTheme = (useDark: boolean) => {
+    const audio = document.getElementById("a1") as HTMLAudioElement;
+    audio.play().catch(() => {});
+    if (useDark === window.matchMedia(darkQuery).matches) {
+      localStorage.removeItem("theme");
+    } else {
+      localStorage.setItem("theme", useDark ? "dark" : "light");
     }
+    // The storage event only fires in other tabs.
+    window.dispatchEvent(new Event("themechange"));
   };
 
-  React.useEffect(() => {
-    if (localStorage) {
-      let savedTheme = localStorage.getItem("theme");
-      if (savedTheme) {
-        setTheme(
-          savedTheme === "dark" ? combineTheme(dark) : combineTheme(light),
-        );
-      } else {
-        setTheme(darkModeActive ? combineTheme(dark) : combineTheme(light));
-      }
-    } else {
-      setTheme(darkModeActive ? combineTheme(dark) : combineTheme(light));
-    }
-  }, [darkModeActive]);
-
   const body = (
-    <ThemeProvider theme={{ darkMode: darkModeActive, ...theme }}>
+    <ThemeProvider theme={theme}>
       <Analytics/>
       <div id="main-container" className={theme.title}>
         <audio id="a1" hidden>
@@ -203,16 +188,15 @@ function App({ Component, pageProps, darkMode }: AppProps) {
           className={styles.noise}
           src="/images/noise.svg"
           alt="World Map"
-          layout="fill"
-          objectFit="cover"
+          fill
+          style={{ objectFit: "cover" }}
         />
         <Image
           className={styles.background}
           src="/images/world.svg"
           alt="World Map"
-          layout="fill"
-          objectFit="cover"
-          quality={50}
+          fill
+          style={{ objectFit: "cover" }}
         />
         <Component {...pageProps} />
       </div>
@@ -235,11 +219,9 @@ function App({ Component, pageProps, darkMode }: AppProps) {
   );
 
   // prevents ssr flash for mismatched dark mode
-  if (!mounted) {
+  if (mode === null) {
     return <div style={{ visibility: "hidden" }}>{body}</div>;
   }
 
   return body;
 }
-
-export default withDarkMode(App);

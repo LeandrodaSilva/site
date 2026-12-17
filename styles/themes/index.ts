@@ -1,4 +1,4 @@
-import { DefaultTheme } from 'styled-components';
+import 'styled-components';
 import dark from './dark';
 import light from './light';
 
@@ -10,8 +10,14 @@ const defaultTheme = {
   },
 };
 
-function combineTheme(theme: any): DefaultTheme {
+function combineTheme(theme: typeof dark) {
   return { ...defaultTheme, ...theme };
+}
+
+type SiteTheme = ReturnType<typeof combineTheme>;
+
+declare module 'styled-components' {
+  interface DefaultTheme extends SiteTheme {}
 }
 
 export { combineTheme, dark, light };
